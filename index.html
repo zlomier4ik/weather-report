@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Прогноз погоды по открытым данным Open-Meteo с живым атмосферным фоном" />
+    <meta name="theme-color" content="#101418" />
+    <title>Атмосфера — прогноз погоды</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Атмосфера" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Ysabeau+Office:wght@300..700&display=swap" rel="stylesheet" />
+    <link rel="preconnect" href="https://api.open-meteo.com" />
+  </head>
+  <body>
+    <div class="backdrop" aria-hidden="true">
+      <canvas id="surface"></canvas>
+      <div class="scrim"></div>
+      <div class="flash"></div>
+    </div>
+    <div class="veil" aria-hidden="true"></div>
+
+    <a class="skip" href="#main">К прогнозу</a>
+
+    <header class="topbar">
+      <div class="brand" aria-label="Атмосфера">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" class="bm-pane" />
+          <circle cx="15.5" cy="8.5" r="3" class="bm-light" />
+        </svg>
+        <span class="brand-name">Атмосфера</span>
+      </div>
+
+      <form class="search glass" id="search" role="search" autocomplete="off">
+        <label class="sr-only" for="search-input">Город</label>
+        <span class="search-icon" data-icon="search"></span>
+        <input
+          id="search-input"
+          type="search"
+          placeholder="Найти город"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded="false"
+          aria-controls="search-results"
+        />
+        <ul class="search-results glass" id="search-results" role="listbox" hidden></ul>
+      </form>
+
+      <button class="install-btn glass" id="install-btn" type="button" hidden title="Установить «Атмосферу» как приложение"><span data-icon="install"></span><span class="install-text">Установить</span></button>
+      <button class="icon-btn glass" id="locate" type="button" aria-label="Моё местоположение" title="Моё местоположение" data-icon="locate"></button>
+      <button class="icon-btn glass" id="lamp-btn" type="button" aria-pressed="false" aria-label="Фонарик (F)" title="Фонарик — F" data-icon="flashlight"></button>
+      <button class="icon-btn glass" id="sound-btn" type="button" aria-pressed="false" aria-label="Звук (M)" title="Звук — M"><span class="ico-on" data-icon="volume"></span><span class="ico-off" data-icon="mute"></span></button>
+    </header>
+
+    <p class="night-hint glass" id="night-hint" hidden>
+      <span data-icon="flashlight"></span> Темно?<span class="hint-keys">Нажмите <kbd>F</kbd> — фонарик</span><span class="hint-touch">Включите фонарик кнопкой вверху</span>
+    </p>
+
+    <dialog class="install-ios glass" id="install-ios" aria-labelledby="install-ios-title">
+      <h2 id="install-ios-title">Установить на iPhone</h2>
+      <ol>
+        <li>Нажмите <span class="ios-share" data-icon="share" aria-label="Поделиться"></span> «Поделиться» в панели Safari.</li>
+        <li>Выберите «На экран „Домой“».</li>
+        <li>Нажмите «Добавить» — «Атмосфера» появится среди приложений.</li>
+      </ol>
+      <form method="dialog"><button class="btn-ghost" type="submit">Понятно</button></form>
+    </dialog>
+
+    <main id="main" class="app" aria-busy="true">
+      <nav class="pins" id="pins" aria-label="Закреплённые города" hidden>
+        <ul class="pins-list" id="pins-list"></ul>
+      </nav>
+      <section class="hero glass" aria-live="polite" data-reveal style="--i: 0">
+        <div class="hero-place">
+          <span data-icon="pin"></span>
+          <h1 id="place">Загрузка…</h1>
+          <button class="pin-toggle" id="pin-toggle" type="button" aria-pressed="false" aria-label="Закрепить город" title="Закрепить город" data-icon="star"></button>
+        </div>
+        <p class="hero-time" id="local-time"></p>
+        <div class="hero-main">
+          <div class="hero-temp"><span id="temp">--</span><span class="deg">°</span></div>
+          <div class="hero-icon" id="hero-icon"></div>
+        </div>
+        <p class="hero-cond" id="condition"></p>
+        <p class="hero-sub" id="feels"></p>
+        <p class="hero-caption" id="caption"></p>
+        <span class="preview-chip" id="preview-chip" hidden>
+          Это предпросмотр сцены. <button type="button" id="preview-reset">Вернуть реальную погоду</button>
+        </span>
+      </section>
+
+      <section class="card hourly glass" aria-labelledby="hourly-title" data-reveal style="--i: 1">
+        <h2 class="card-title" id="hourly-title">Ближайшие 24 часа</h2>
+        <div class="hourly-scroll" tabindex="0" aria-label="Почасовой прогноз, прокручивается">
+          <div class="hourly-track" id="hourly"></div>
+        </div>
+      </section>
+
+      <section class="card daily glass" aria-labelledby="daily-title" data-reveal style="--i: 2">
+        <h2 class="card-title" id="daily-title">Прогноз на 7 дней</h2>
+        <ol class="daily-list" id="daily"></ol>
+      </section>
+
+      <section class="card sky glass" aria-labelledby="sky-title" data-reveal>
+        <h2 class="card-title" id="sky-title">Путь солнца</h2>
+        <div id="sky"></div>
+      </section>
+
+      <section class="card air glass" aria-labelledby="air-title" data-reveal>
+        <h2 class="card-title" id="air-title">Воздух</h2>
+        <dl class="air-list" id="air"></dl>
+      </section>
+
+      <footer class="footer" data-reveal style="--i: 6">
+        Данные <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), обновлено в <span id="updated">—</span>
+      </footer>
+    </main>
+
+    <div class="error glass" id="error" role="alert" hidden>
+      <p id="error-text"></p>
+      <button type="button" class="btn" id="retry">Повторить</button>
+    </div>
+
+    <button class="lab-toggle glass" id="lab-toggle" type="button" aria-expanded="false" aria-controls="lab">
+      <span data-icon="sliders"></span><span>Атмосфера</span>
+    </button>
+    <aside class="lab glass" id="lab" role="dialog" aria-modal="false" aria-labelledby="lab-title" hidden>
+      <div class="lab-head">
+        <h2 id="lab-title">Атмосфера</h2>
+        <button class="icon-btn" type="button" id="lab-close" aria-label="Закрыть" data-icon="close"></button>
+      </div>
+      <div class="lab-body" id="lab-body"></div>
+    </aside>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
