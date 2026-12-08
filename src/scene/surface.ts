@@ -23,11 +23,24 @@ const SCALE: Record<Exclude<Quality, 'auto'>, number> = { high: 1, medium: 0.75,
 /** Потолок кадра — 2K (2560×1440): выше глаз разницы не видит, а видеокарта платит вчетверо. */
 export const MAX_PX = 2560 * 1440;
 
+let probe: HTMLDivElement | null = null;
+/** Высота фона в CSS-пикселях — по «большому» вьюпорту (100lvh, адресная строка спрятана).
+ *  На телефоне innerHeight прыгает, когда при прокрутке появляется и прячется адресная строка;
+ *  если по нему менять размер холста, каждый такой прыжок стирает кадр — фон мигает. */
+export function viewH() {
+  if (!probe) {
+    probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:100lvh;visibility:hidden;pointer-events:none';
+    document.body.appendChild(probe);
+  }
+  return Math.max(innerHeight, probe.offsetHeight);
+}
+
 /** Размер буфера в пикселях: плотность экрана до 2×, но не больше 2K по площади. */
 export function frameSize(scale: number) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   let w = innerWidth * dpr * scale;
-  let h = innerHeight * dpr * scale;
+  let h = viewH() * dpr * scale;
   const over = Math.sqrt((w * h) / MAX_PX);
   if (over > 1) {
     w /= over;
@@ -46,6 +59,10 @@ export class Surface {
   private airH = 700;
   private quality: Quality = 'auto';
   private frameTimes: number[] = [];
+  private goodRuns = 0;
+  private ceiling = 1; // выше этого масштаба пока не поднимаемся: там уже не справлялись
+  private ceilingUntil = 0;
+  private lockMs = 30_000;
 
   static create(canvas: HTMLCanvasElement): Surface | null {
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
@@ -137,17 +154,35 @@ export class Surface {
     }
   }
 
-  /** «Авто»: держим около 60 fps, подстраивая разрешение. */
+  /** «Авто»: держим около 60 fps, подстраивая разрешение.
+   *  Вызывать ДО render: смена размера стирает буфер, и после отрисовки на экран ушёл бы пустой кадр.
+   *  Вниз — сразу; вверх — только после ~5 с стабильно быстрых кадров и не выше масштаба,
+   *  на котором уже тормозили (запрет на 30 с, при каждой новой неудаче — вдвое дольше). Иначе
+   *  на телефоне у порога масштаб качается туда-обратно каждую секунду. */
   adapt(dt: number) {
     if (this.quality !== 'auto') return;
     this.frameTimes.push(dt);
-    if (this.frameTimes.length < 50) return;
+    if (this.frameTimes.length < 60) return;
     const sorted = [...this.frameTimes].sort((a, b) => a - b);
     const med = sorted[sorted.length >> 1];
     this.frameTimes.length = 0;
+    const now = performance.now();
     const prev = this.scale;
-    if (med > 1 / 48) this.scale = Math.max(0.45, this.scale - 0.08);
-    else if (med < 1 / 58 && this.scale < 1) this.scale = Math.min(1, this.scale + 0.04);
+    if (med > 1 / 48) {
+      this.scale = Math.max(0.45, this.scale - 0.08);
+      if (prev !== this.scale) {
+        if (now < this.ceilingUntil + this.lockMs) this.lockMs = Math.min(this.lockMs * 2, 600_000);
+        this.ceiling = this.scale;
+        this.ceilingUntil = now + this.lockMs;
+      }
+      this.goodRuns = 0;
+    } else if (med < 1 / 57) {
+      const top = now < this.ceilingUntil ? this.ceiling : 1;
+      if (++this.goodRuns >= 5 && this.scale < top) {
+        this.scale = Math.min(top, this.scale + 0.04);
+        this.goodRuns = 0;
+      }
+    } else this.goodRuns = 0;
     if (prev !== this.scale) this.resize();
   }
 

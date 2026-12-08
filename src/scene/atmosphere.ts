@@ -1,6 +1,6 @@
 import type { SceneParams } from '../data/weather';
 import type { Settings } from '../settings';
-import { Surface } from './surface';
+import { Surface, viewH } from './surface';
 import { Precipitation, surfaceOf } from './particles';
 import { WeatherAudio } from '../audio/sound';
 
@@ -144,7 +144,7 @@ export class Atmosphere {
     this.lamp.on += (want - this.lamp.on) * (1 - Math.exp(-dt / (want ? 0.08 : 0.15)));
     let lampOn = this.lamp.on;
     if (want && this.lamp.on < 0.95) lampOn *= 0.75 + 0.25 * Math.sin(this.time * 90);
-    const H = innerHeight;
+    const H = viewH(); // высота холста, а не текущего вьюпорта
     const radiusPx = H * (0.18 + st.flashRadius * 0.35);
     const light: [number, number, number, number] = [
       (this.lamp.x - innerWidth / 2) / H,
@@ -164,8 +164,8 @@ export class Atmosphere {
       this.surface.upload('air', this.precip.air);
       if (dirty.wet) this.surface.upload('wet', this.precip.wet);
       if (dirty.snow) this.surface.upload('snow', this.precip.snow);
+      this.surface.adapt(dt); // до render — иначе после смены размера на экран уйдёт пустой кадр
       this.surface.render({ time: this.time, scene: c, night, flash, flashPos: this.flashPos, par: this.par, light });
-      this.surface.adapt(dt);
     }
     this.onFrame?.({ night, flash, light: { x: this.lamp.x, y: this.lamp.y, r: radiusPx, on: lampOn } });
   }

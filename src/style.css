@@ -106,6 +106,14 @@ a {
   z-index: 0;
   overflow: hidden;
 }
+/* фон по «большому» вьюпорту: адресная строка телефона появляется и прячется поверх,
+   а холст не меняет размер (см. viewH в surface.ts) */
+@supports (height: 100lvh) {
+  .backdrop {
+    bottom: auto;
+    height: 100lvh;
+  }
+}
 .backdrop canvas {
   position: absolute;
   inset: 0;
